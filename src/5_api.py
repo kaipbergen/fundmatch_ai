@@ -1,0 +1,134 @@
+"""
+File: 5_api.py
+Role: FastAPI Backend
+Description:
+    REST API that exposes the FundMatch AI pipeline as an HTTP service.
+    Accepts a municipal plan as text or PDF upload, runs the full pipeline
+    (semantic matching → XAI → blockchain), and returns structured results.
+
+    Endpoints:
+        POST /match/text   – match from plain text input
+        POST /match/pdf    – match from PDF file upload
+        GET  /health       – health check
+        GET  /funds        – list all indexed EU funds
+
+    Run with: uvicorn src.5_api:app --reload
+"""
+
+import os
+import json
+import sys
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+from src.matcher import FundMatcher
+from src.xai import explain_all_matches
+from src.blockchain import certify_matches
+
+try:
+    import PyPDF2
+    PDF_SUPPORT = True
+except ImportError:
+    PDF_SUPPORT = False
+
+app = FastAPI(
+    title="FundMatch AI",
+    description="Semantic matching of municipal development plans to EU funding calls",
+    version="2.0.0",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Load matcher once at startup
+matcher = None
+
+@app.on_event("startup")
+async def startup():
+    global matcher
+    matcher = FundMatcher()
+
+
+class TextMatchRequest(BaseModel):
+    plan_text: str
+    top_k: int = 3
+    filename: str = "plan.txt"
+
+
+def run_pipeline(plan_text: str, filename: str, top_k: int = 3) -> dict:
+    """Run the full matching pipeline."""
+    matches = matcher.match(plan_text, top_k=top_k)
+    xai = explain_all_matches(plan_text, matches)
+    blockchain = certify_matches(filename, plan_text, matches, xai)
+
+    return {
+        "filename":         filename,
+        "matches":          [
+            {
+                "rank":             m["rank"],
+                "fund_name":        m["fund_name"],
+                "similarity_score": m["similarity_score"],
+                "similarity_pct":   m["similarity_pct"],
+                "explanation":      m["explanation"],
+                "xai": {
+                    "plain_summary": x.get("plain_summary"),
+                    "top_sentences": x.get("top_sentences", [])[:3],
+                },
+            }
+            for m, x in zip(matches, xai)
+        ],
+        "blockchain": {
+            "total_blocks": blockchain["total_blocks"],
+            "chain_valid":  blockchain["chain_valid"],
+            "final_hash":   blockchain["final_hash"],
+        },
+    }
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "model_loaded": matcher is not None}
+
+
+@app.get("/funds")
+def list_funds():
+    with open("data/faiss_index/metadata.json", encoding="utf-8") as f:
+        metadata = json.load(f)
+    return {"funds": [{"name": m["name"]} for m in metadata]}
+
+
+@app.post("/match/text")
+def match_text(request: TextMatchRequest):
+    if not request.plan_text.strip():
+        raise HTTPException(400, "plan_text cannot be empty")
+    return run_pipeline(request.plan_text, request.filename, request.top_k)
+
+
+@app.post("/match/pdf")
+async def match_pdf(file: UploadFile = File(...), top_k: int = 3):
+    if not PDF_SUPPORT:
+        raise HTTPException(500, "PyPDF2 not installed")
+    if not file.filename.endswith(".pdf"):
+        raise HTTPException(400, "Only PDF files are supported")
+
+    content = await file.read()
+    import io
+    reader = PyPDF2.PdfReader(io.BytesIO(content))
+    text = " ".join(page.extract_text() or "" for page in reader.pages)
+
+    if len(text.strip()) < 50:
+        raise HTTPException(400, "Could not extract text from PDF")
+
+    return run_pipeline(text, file.filename, top_k)
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("src.5_api:app", host="0.0.0.0", port=8000, reload=True)
