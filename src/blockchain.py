@@ -47,6 +47,8 @@ def verify_chain(ledger: list) -> bool:
     for i, block in enumerate(ledger):
         if sha256_hash(block["header"]) != block["block_hash"]:
             return False
+        if sha256_hash(block["payload"]) != block["header"]["payload_hash"]:
+            return False
         expected = GENESIS_HASH if i == 0 else ledger[i-1]["block_hash"]
         if block["header"]["previous_hash"] != expected:
             return False
