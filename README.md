@@ -116,3 +116,16 @@ curl -X POST http://localhost:8000/match/text \
 | `POST` | `/match/pdf` | Match from PDF upload |
 | `GET` | `/funds` | List all indexed EU funds |
 | `GET` | `/health` | Health check |
+
+## 🧪 Testing
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+The suite covers the matching, XAI and blockchain logic in isolation and
+runs on a plain Python standard library — it stubs out the heavy ML
+dependencies (`faiss`, `sentence-transformers`, `langchain-core`) when
+they aren't installed, so `pip install -r requirements.txt` is not
+required just to run the tests. CI runs this suite on every push and
+pull request (see `.github/workflows/tests.yml`).
