@@ -18,7 +18,6 @@ Description:
 
 import os
 import json
-import numpy as np
 import faiss
 from sentence_transformers import SentenceTransformer
 from langchain_core.prompts import PromptTemplate
@@ -107,6 +106,14 @@ class FundMatcher:
         List of dicts with keys: rank, fund_name, similarity_score,
                                   explanation, fund_text
         """
+        if top_k < 1:
+            raise ValueError("top_k must be at least 1")
+
+        # FAISS pads results with index -1 when top_k exceeds the number of
+        # indexed vectors. Clamping here avoids relying on that padding (and
+        # on the search() call below to skip it) in the common case.
+        top_k = min(top_k, self.index.ntotal)
+
         # Encode query
         query_vec = self.model.encode(
             [plan_text], normalize_embeddings=True
@@ -117,6 +124,9 @@ class FundMatcher:
 
         results = []
         for rank, (score, idx) in enumerate(zip(scores[0], indices[0]), 1):
+            if idx < 0:
+                # Padding for a missing result (fewer indexed funds than top_k).
+                continue
             fund = self.metadata[idx]
             explanation = generate_explanation(
                 plan_text=plan_text[:500],
