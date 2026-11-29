@@ -86,6 +86,7 @@ def run_pipeline(plan_text: str, filename: str, top_k: int = 3) -> dict:
         ],
         "blockchain": {
             "total_blocks": blockchain["total_blocks"],
+            "new_blocks":   blockchain["new_blocks"],
             "chain_valid":  blockchain["chain_valid"],
             "final_hash":   blockchain["final_hash"],
         },

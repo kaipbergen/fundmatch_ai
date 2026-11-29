@@ -15,6 +15,7 @@ from src.blockchain import (
     sha256_hash,
     verify_chain,
 )
+from src.blockchain import _load_existing_ledger
 
 
 class Sha256HashTests(unittest.TestCase):
@@ -109,6 +110,76 @@ class CertifyMatchesTests(unittest.TestCase):
 
         result = certify_matches("short_plan.txt", "Too short.", matches, xai)
 
+        self.assertEqual(result["total_blocks"], 2)
+        self.assertTrue(result["chain_valid"])
+
+
+class AppendOnlyLedgerTests(unittest.TestCase):
+    """certify_matches() should extend the existing ledger across sessions
+    rather than overwriting it with a fresh single-session chain each time
+    — otherwise the "tamper-proof audit trail" is only ever one request
+    deep, and every previous certification is silently discarded."""
+
+    def setUp(self):
+        self._cwd = os.getcwd()
+        self._tmp = tempfile.TemporaryDirectory()
+        os.makedirs(os.path.join(self._tmp.name, "data"), exist_ok=True)
+        os.chdir(self._tmp.name)
+
+    def tearDown(self):
+        os.chdir(self._cwd)
+        self._tmp.cleanup()
+
+    def _matches_and_xai(self, fund_name="Fund A"):
+        matches = [{"fund_name": fund_name, "similarity_score": 0.9, "rank": 1}]
+        xai = [{"plain_summary": "summary", "top_sentences": [{"sentence": "s"}]}]
+        return matches, xai
+
+    def test_second_session_appends_onto_first_instead_of_replacing_it(self):
+        matches, xai = self._matches_and_xai("Fund A")
+        first = certify_matches("plan1.txt", "First plan.", matches, xai)
+        self.assertEqual(first["total_blocks"], 2)
+        self.assertEqual(first["new_blocks"], 2)
+
+        matches2, xai2 = self._matches_and_xai("Fund B")
+        second = certify_matches("plan2.txt", "Second plan.", matches2, xai2)
+
+        self.assertEqual(second["new_blocks"], 2)
+        self.assertEqual(second["total_blocks"], 4)
+        self.assertTrue(second["chain_valid"])
+        # The first session's blocks are still there, untouched.
+        self.assertEqual(second["ledger"][0]["header"]["previous_hash"], GENESIS_HASH)
+        self.assertEqual(second["ledger"][1]["payload"]["fund_name"], "Fund A")
+        self.assertEqual(second["ledger"][3]["payload"]["fund_name"], "Fund B")
+        # Second session's first block links to the first session's last block.
+        self.assertEqual(
+            second["ledger"][2]["header"]["previous_hash"],
+            first["final_hash"],
+        )
+
+    def test_whole_chain_still_fails_if_an_earlier_session_was_tampered(self):
+        matches, xai = self._matches_and_xai("Fund A")
+        certify_matches("plan1.txt", "First plan.", matches, xai)
+
+        with open("data/blockchain_ledger.json", encoding="utf-8") as f:
+            saved = json.load(f)
+        saved["ledger"][0]["payload"]["filename"] = "tampered.txt"
+        with open("data/blockchain_ledger.json", "w", encoding="utf-8") as f:
+            json.dump(saved, f)
+
+        matches2, xai2 = self._matches_and_xai("Fund B")
+        second = certify_matches("plan2.txt", "Second plan.", matches2, xai2)
+        self.assertFalse(second["chain_valid"])
+
+    def test_missing_or_corrupt_ledger_file_starts_a_fresh_chain(self):
+        self.assertEqual(_load_existing_ledger("data/no_such_file.json"), [])
+
+        with open("data/blockchain_ledger.json", "w", encoding="utf-8") as f:
+            f.write("not valid json")
+        self.assertEqual(_load_existing_ledger("data/blockchain_ledger.json"), [])
+
+        matches, xai = self._matches_and_xai()
+        result = certify_matches("plan.txt", "Some plan.", matches, xai)
         self.assertEqual(result["total_blocks"], 2)
         self.assertTrue(result["chain_valid"])
 

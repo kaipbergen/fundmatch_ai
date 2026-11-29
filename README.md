@@ -57,6 +57,7 @@ FastAPI Response + SHA-256 Blockchain Certification
   ],
   "blockchain": {
     "total_blocks": 4,
+    "new_blocks": 4,
     "chain_valid": true
   }
 }
@@ -86,6 +87,13 @@ block = {
     "hash": sha256(previous_hash + data)
 }
 ```
+
+The ledger (`data/blockchain_ledger.json`) is cumulative: each call to
+`certify_matches()` appends its blocks onto whatever chain already exists
+instead of overwriting it, so it's a genuine audit trail across matching
+sessions, not a single-request snapshot. A response's `blockchain.total_blocks`
+is the full ledger size; `blockchain.new_blocks` is how many blocks this
+particular request added.
 
 ## 🇪🇺 EU Funds Indexed
 

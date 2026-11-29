@@ -6,6 +6,11 @@ Description:
     matching decision. Each block contains a hash of the input document,
     the matched fund, the similarity score, and the XAI explanation.
 
+    Every call to certify_matches() appends its blocks onto the existing
+    ledger (instead of starting a fresh chain from genesis), so the ledger
+    is a genuine running audit trail across matching sessions rather than
+    a single-session snapshot that gets overwritten on the next request.
+
     Outputs:
         data/blockchain_ledger.json
 """
@@ -18,6 +23,7 @@ from datetime import datetime, timezone
 os.makedirs("data", exist_ok=True)
 
 GENESIS_HASH = "0" * 64
+LEDGER_PATH = "data/blockchain_ledger.json"
 
 
 def sha256_hash(data: dict) -> str:
@@ -55,20 +61,48 @@ def verify_chain(ledger: list) -> bool:
     return True
 
 
+def _load_existing_ledger(ledger_path: str) -> list:
+    """
+    Load the ledger blocks to extend with this session's new ones.
+
+    Returns an empty list (so the new blocks start a fresh chain from
+    genesis) only if no ledger file exists yet, or the one on disk is
+    missing/unreadable/structurally invalid. A *tampered* ledger (one that
+    fails verify_chain but is otherwise well-formed) is still returned as-is
+    and extended — silently discarding it on detected tampering would hide
+    the very tampering this ledger exists to catch. verify_chain() on the
+    combined chain will keep reporting chain_valid=False.
+    """
+    if not os.path.exists(ledger_path):
+        return []
+    try:
+        with open(ledger_path, encoding="utf-8") as f:
+            existing = json.load(f)
+        ledger = existing["ledger"]
+        if not isinstance(ledger, list):
+            raise TypeError("ledger field is not a list")
+    except (OSError, json.JSONDecodeError, KeyError, TypeError):
+        return []
+    return ledger
+
+
 def certify_matches(plan_filename: str, plan_text: str,
-                    matches: list[dict], xai_explanations: list[dict]) -> dict:
+                    matches: list[dict], xai_explanations: list[dict],
+                    ledger_path: str = LEDGER_PATH) -> dict:
     """
-    Certify a full matching session on the blockchain.
+    Certify a matching session on the blockchain, appending onto the
+    existing ledger rather than replacing it.
 
-    Creates:
-    - Block 0: Document registration (hash of input plan)
-    - Block 1+: One block per matched fund with score + XAI explanation
+    Adds, on top of whatever blocks already exist:
+    - One document-registration block (hash of the input plan)
+    - One match-certification block per matched fund
     """
-    ledger = []
-    prev_hash = GENESIS_HASH
-    idx = 0
+    ledger = _load_existing_ledger(ledger_path)
+    prev_hash = ledger[-1]["block_hash"] if ledger else GENESIS_HASH
+    idx = len(ledger)
+    blocks_before = idx
 
-    # Block 0: input document
+    # Block: input document
     payload = {
         "action":        "DOCUMENT_REGISTERED",
         "filename":      plan_filename,
@@ -99,14 +133,15 @@ def certify_matches(plan_filename: str, plan_text: str,
 
     result = {
         "total_blocks":  len(ledger),
+        "new_blocks":    len(ledger) - blocks_before,
         "chain_valid":   is_valid,
         "final_hash":    ledger[-1]["block_hash"],
         "ledger":        ledger,
     }
 
-    with open("data/blockchain_ledger.json", "w", encoding="utf-8") as f:
+    with open(ledger_path, "w", encoding="utf-8") as f:
         json.dump(result, f, indent=2, default=str)
 
-    print(f"✓ Blockchain: {len(ledger)} blocks, chain valid: {is_valid}")
-    print(f"✓ Saved → data/blockchain_ledger.json")
+    print(f"✓ Blockchain: {len(ledger)} blocks total ({result['new_blocks']} new), chain valid: {is_valid}")
+    print(f"✓ Saved → {ledger_path}")
     return result
