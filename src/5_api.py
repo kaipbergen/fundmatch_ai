@@ -20,9 +20,9 @@ import json
 import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi import FastAPI, UploadFile, File, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from src.matcher import FundMatcher
 from src.xai import explain_all_matches
@@ -58,7 +58,7 @@ async def startup():
 
 class TextMatchRequest(BaseModel):
     plan_text: str
-    top_k: int = 3
+    top_k: int = Field(default=3, ge=1)
     filename: str = "plan.txt"
 
 
@@ -113,7 +113,7 @@ def match_text(request: TextMatchRequest):
 
 
 @app.post("/match/pdf")
-async def match_pdf(file: UploadFile = File(...), top_k: int = 3):
+async def match_pdf(file: UploadFile = File(...), top_k: int = Query(default=3, ge=1)):
     if not PDF_SUPPORT:
         raise HTTPException(500, "PyPDF2 not installed")
     if not file.filename.endswith(".pdf"):
