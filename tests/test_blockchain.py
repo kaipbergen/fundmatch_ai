@@ -12,6 +12,7 @@ from src.blockchain import (
     GENESIS_HASH,
     certify_matches,
     create_block,
+    ledger_history,
     sha256_hash,
     verify_chain,
 )
@@ -182,6 +183,50 @@ class AppendOnlyLedgerTests(unittest.TestCase):
         result = certify_matches("plan.txt", "Some plan.", matches, xai)
         self.assertEqual(result["total_blocks"], 2)
         self.assertTrue(result["chain_valid"])
+
+
+class LedgerHistoryTests(unittest.TestCase):
+    def setUp(self):
+        self._cwd = os.getcwd()
+        self._tmp = tempfile.TemporaryDirectory()
+        os.makedirs(os.path.join(self._tmp.name, "data"), exist_ok=True)
+        os.chdir(self._tmp.name)
+
+    def tearDown(self):
+        os.chdir(self._cwd)
+        self._tmp.cleanup()
+
+    def test_empty_when_no_ledger_persisted_yet(self):
+        self.assertEqual(ledger_history(), [])
+
+    def test_groups_blocks_into_one_entry_per_certified_session(self):
+        matches1 = [
+            {"fund_name": "Fund A", "similarity_score": 0.9, "rank": 1},
+            {"fund_name": "Fund B", "similarity_score": 0.7, "rank": 2},
+        ]
+        xai1 = [
+            {"plain_summary": "s", "top_sentences": []},
+            {"plain_summary": "s", "top_sentences": []},
+        ]
+        certify_matches("plan1.txt", "First plan.", matches1, xai1)
+
+        matches2 = [{"fund_name": "Fund C", "similarity_score": 0.8, "rank": 1}]
+        xai2 = [{"plain_summary": "s", "top_sentences": []}]
+        certify_matches("plan2.txt", "Second plan.", matches2, xai2)
+
+        history = ledger_history()
+
+        self.assertEqual(len(history), 2)
+        self.assertEqual(history[0]["filename"], "plan1.txt")
+        self.assertEqual(
+            [m["fund_name"] for m in history[0]["matches"]],
+            ["Fund A", "Fund B"],
+        )
+        self.assertEqual(history[1]["filename"], "plan2.txt")
+        self.assertEqual(
+            [m["fund_name"] for m in history[1]["matches"]],
+            ["Fund C"],
+        )
 
 
 if __name__ == "__main__":

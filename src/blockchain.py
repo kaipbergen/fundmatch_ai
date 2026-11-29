@@ -145,3 +145,36 @@ def certify_matches(plan_filename: str, plan_text: str,
     print(f"✓ Blockchain: {len(ledger)} blocks total ({result['new_blocks']} new), chain valid: {is_valid}")
     print(f"✓ Saved → {ledger_path}")
     return result
+
+
+def ledger_history(ledger_path: str = LEDGER_PATH) -> list:
+    """
+    Summarize the persisted ledger into one entry per certified matching
+    session (one DOCUMENT_REGISTRATION block plus the MATCH_CERTIFICATION
+    blocks that follow it), so the audit trail can be browsed without
+    having to parse raw blocks.
+
+    Returns an empty list if no ledger has been persisted yet.
+    """
+    ledger = _load_existing_ledger(ledger_path)
+    sessions = []
+    current = None
+
+    for block in ledger:
+        record_type = block["header"]["record_type"]
+        if record_type == "DOCUMENT_REGISTRATION":
+            current = {
+                "filename":   block["payload"]["filename"],
+                "timestamp":  block["header"]["timestamp"],
+                "char_count": block["payload"]["char_count"],
+                "matches":    [],
+            }
+            sessions.append(current)
+        elif record_type == "MATCH_CERTIFICATION" and current is not None:
+            current["matches"].append({
+                "rank":             block["payload"]["rank"],
+                "fund_name":        block["payload"]["fund_name"],
+                "similarity_score": block["payload"]["similarity_score"],
+            })
+
+    return sessions

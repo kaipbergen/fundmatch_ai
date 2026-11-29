@@ -26,7 +26,7 @@ from pydantic import BaseModel, Field
 
 from src.matcher import FundMatcher
 from src.xai import explain_all_matches
-from src.blockchain import certify_matches
+from src.blockchain import certify_matches, ledger_history
 
 try:
     import PyPDF2
@@ -103,6 +103,13 @@ def list_funds():
     with open("data/faiss_index/metadata.json", encoding="utf-8") as f:
         metadata = json.load(f)
     return {"funds": [{"name": m["name"]} for m in metadata]}
+
+
+@app.get("/audit/history")
+def audit_history():
+    """List every certified matching session recorded in the blockchain
+    ledger so far (see src.blockchain.ledger_history)."""
+    return {"sessions": ledger_history()}
 
 
 @app.post("/match/text")
