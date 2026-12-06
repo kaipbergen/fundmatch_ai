@@ -1,5 +1,51 @@
 # Dev Log
 
+## 2026-12-06
+
+Picked up two of the "ideas for next time" from 2026-11-29 that were
+actionable without a working ML sandbox.
+
+What I did:
+- `GET /audit/history` returned the *entire* certified-session history
+  in one response. The ledger is append-only by design (as of the
+  2026-11-29 fix), so that response was only ever going to grow —
+  fine for a demo ledger with a handful of sessions, not for one with
+  real history behind it. Added `src.blockchain.paginated_ledger_history`
+  (limit 1-500, default 50; offset >= 0) and wired the endpoint's
+  `limit`/`offset` query params through FastAPI's `Query(..., ge=...)`,
+  the same validation idiom already used for `top_k`.
+- The `EU_FUNDS` descriptions in `src/1_build_index.py` are indented
+  triple-quoted strings, so their `text` field carried the literal
+  `"\n        "` newline+indentation runs from the source file. That
+  text isn't just an embedding input — it's also served verbatim via
+  `GET /funds` and surfaced as `fund_description`/`fund_text` in every
+  match response, so the raw indentation was visible to API consumers.
+  Added `src.text_utils.normalize_whitespace` and applied it once in
+  `build_index()`, reusing the same normalized strings for both the
+  embeddings and the saved `metadata.json` so the two can't drift.
+- Added `tests/test_text_utils.py` (6 tests) and
+  `tests/test_blockchain.py::PaginatedLedgerHistoryTests` (6 tests) —
+  all pure stdlib, no ML stack required. Full suite: 40 tests, all
+  passing.
+
+Note on verification: same broken sandbox as the last two entries —
+Python 3.14 + Homebrew still can't build a working venv, so
+`sentence-transformers`/`faiss`/`fastapi` aren't installable here.
+`normalize_whitespace` and `paginated_ledger_history` are pure stdlib
+and fully covered by the new tests; `1_build_index.py`'s and
+`5_api.py`'s integration with those two functions was checked with
+`python3 -m py_compile` only, not actually run end-to-end.
+
+Ideas for next time:
+- Still no real `fastapi`/`sentence-transformers`/`faiss` environment
+  to exercise `TestClient`-based API tests or rebuild the FAISS index
+  with the normalized fund text — a pyenv-built CPython would unblock
+  both this and the two previous entries' notes.
+- `paginated_ledger_history` always loads and re-groups the *whole*
+  ledger before slicing it; fine at demo scale, but a ledger with many
+  thousands of blocks would want an index/offset into the file instead
+  of parsing it in full on every paginated request.
+
 ## 2026-11-29
 
 Picked up the two "ideas for next time" from 2026-11-25 that were

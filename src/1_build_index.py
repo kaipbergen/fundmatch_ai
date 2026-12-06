@@ -17,9 +17,13 @@ Description:
 
 import os
 import json
+import sys
 import numpy as np
 from sentence_transformers import SentenceTransformer
 import faiss
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from src.text_utils import normalize_whitespace  # noqa: E402
 
 os.makedirs("data/faiss_index", exist_ok=True)
 
@@ -174,7 +178,7 @@ def build_index(model_name: str = "all-MiniLM-L6-v2"):
     print("Loading sentence transformer model...")
     model = SentenceTransformer(model_name)
 
-    texts = [f["text"] for f in EU_FUNDS]
+    texts = [normalize_whitespace(f["text"]) for f in EU_FUNDS]
     names = [f["name"] for f in EU_FUNDS]
 
     print(f"Encoding {len(texts)} EU fund descriptions...")
@@ -189,8 +193,9 @@ def build_index(model_name: str = "all-MiniLM-L6-v2"):
     # Save index
     faiss.write_index(index, "data/faiss_index/index.faiss")
 
-    # Save metadata
-    metadata = [{"name": f["name"], "text": f["text"]} for f in EU_FUNDS]
+    # Save metadata (reuse the already-normalized texts so the embeddings
+    # and the served fund descriptions never drift apart)
+    metadata = [{"name": name, "text": text} for name, text in zip(names, texts)]
     with open("data/faiss_index/metadata.json", "w", encoding="utf-8") as f:
         json.dump(metadata, f, indent=2, ensure_ascii=False)
 
