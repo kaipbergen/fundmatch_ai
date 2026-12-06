@@ -178,3 +178,28 @@ def ledger_history(ledger_path: str = LEDGER_PATH) -> list:
             })
 
     return sessions
+
+
+def paginated_ledger_history(limit: int = 50, offset: int = 0,
+                             ledger_path: str = LEDGER_PATH) -> dict:
+    """
+    Page through ledger_history() for ledgers that have grown too large to
+    return in a single response.
+
+    `offset`/`limit` apply to the chronological (oldest-first) session list
+    that ledger_history() already produces. Returns a dict with the slice
+    plus enough metadata (`total`) for a caller to know whether there are
+    more sessions to fetch.
+    """
+    if limit < 1:
+        raise ValueError("limit must be >= 1")
+    if offset < 0:
+        raise ValueError("offset must be >= 0")
+
+    sessions = ledger_history(ledger_path)
+    return {
+        "total":    len(sessions),
+        "limit":    limit,
+        "offset":   offset,
+        "sessions": sessions[offset:offset + limit],
+    }

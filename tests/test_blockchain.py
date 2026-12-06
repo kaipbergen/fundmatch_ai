@@ -13,6 +13,7 @@ from src.blockchain import (
     certify_matches,
     create_block,
     ledger_history,
+    paginated_ledger_history,
     sha256_hash,
     verify_chain,
 )
@@ -227,6 +228,58 @@ class LedgerHistoryTests(unittest.TestCase):
             [m["fund_name"] for m in history[1]["matches"]],
             ["Fund C"],
         )
+
+
+class PaginatedLedgerHistoryTests(unittest.TestCase):
+    def setUp(self):
+        self._cwd = os.getcwd()
+        self._tmp = tempfile.TemporaryDirectory()
+        os.makedirs(os.path.join(self._tmp.name, "data"), exist_ok=True)
+        os.chdir(self._tmp.name)
+
+    def tearDown(self):
+        os.chdir(self._cwd)
+        self._tmp.cleanup()
+
+    def _certify_sessions(self, count):
+        for i in range(count):
+            matches = [{"fund_name": f"Fund {i}", "similarity_score": 0.5, "rank": 1}]
+            xai = [{"plain_summary": "s", "top_sentences": []}]
+            certify_matches(f"plan{i}.txt", f"Plan number {i}.", matches, xai)
+
+    def test_empty_ledger_reports_zero_total(self):
+        page = paginated_ledger_history()
+        self.assertEqual(page, {"total": 0, "limit": 50, "offset": 0, "sessions": []})
+
+    def test_default_page_returns_everything_for_a_small_ledger(self):
+        self._certify_sessions(3)
+        page = paginated_ledger_history()
+        self.assertEqual(page["total"], 3)
+        self.assertEqual([s["filename"] for s in page["sessions"]],
+                         ["plan0.txt", "plan1.txt", "plan2.txt"])
+
+    def test_limit_and_offset_slice_the_chronological_history(self):
+        self._certify_sessions(5)
+        page = paginated_ledger_history(limit=2, offset=1)
+        self.assertEqual(page["total"], 5)
+        self.assertEqual(page["limit"], 2)
+        self.assertEqual(page["offset"], 1)
+        self.assertEqual([s["filename"] for s in page["sessions"]],
+                         ["plan1.txt", "plan2.txt"])
+
+    def test_offset_past_the_end_returns_no_sessions_but_keeps_total(self):
+        self._certify_sessions(2)
+        page = paginated_ledger_history(limit=10, offset=50)
+        self.assertEqual(page["total"], 2)
+        self.assertEqual(page["sessions"], [])
+
+    def test_rejects_non_positive_limit(self):
+        with self.assertRaises(ValueError):
+            paginated_ledger_history(limit=0)
+
+    def test_rejects_negative_offset(self):
+        with self.assertRaises(ValueError):
+            paginated_ledger_history(offset=-1)
 
 
 if __name__ == "__main__":

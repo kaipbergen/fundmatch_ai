@@ -11,6 +11,7 @@ Description:
         POST /match/pdf    – match from PDF file upload
         GET  /health       – health check
         GET  /funds        – list all indexed EU funds
+        GET  /audit/history – paginated blockchain audit trail
 
     Run with: uvicorn src.5_api:app --reload
 """
@@ -26,7 +27,7 @@ from pydantic import BaseModel, Field
 
 from src.matcher import FundMatcher
 from src.xai import explain_all_matches
-from src.blockchain import certify_matches, ledger_history
+from src.blockchain import certify_matches, paginated_ledger_history
 
 try:
     import PyPDF2
@@ -106,10 +107,11 @@ def list_funds():
 
 
 @app.get("/audit/history")
-def audit_history():
-    """List every certified matching session recorded in the blockchain
-    ledger so far (see src.blockchain.ledger_history)."""
-    return {"sessions": ledger_history()}
+def audit_history(limit: int = Query(default=50, ge=1, le=500),
+                  offset: int = Query(default=0, ge=0)):
+    """Page through the certified matching sessions recorded on the
+    blockchain ledger so far (see src.blockchain.paginated_ledger_history)."""
+    return paginated_ledger_history(limit=limit, offset=offset)
 
 
 @app.post("/match/text")

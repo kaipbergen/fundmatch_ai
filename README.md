@@ -123,7 +123,7 @@ curl -X POST http://localhost:8000/match/text \
 | `POST` | `/match/text` | Match from plain text |
 | `POST` | `/match/pdf` | Match from PDF upload |
 | `GET` | `/funds` | List all indexed EU funds |
-| `GET` | `/audit/history` | List every certified matching session on the blockchain ledger |
+| `GET` | `/audit/history?limit=&offset=` | Paginate certified matching sessions on the blockchain ledger (`limit` 1-500, default 50) |
 | `GET` | `/health` | Health check |
 
 ## 🧪 Testing
