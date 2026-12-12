@@ -139,3 +139,18 @@ dependencies (`faiss`, `sentence-transformers`, `langchain-core`) when
 they aren't installed, so `pip install -r requirements.txt` is not
 required just to run the tests. CI runs this suite on every push and
 pull request (see `.github/workflows/tests.yml`).
+
+A second suite, `tests_integration/`, runs the real pipeline end to end —
+the actual `all-MiniLM-L6-v2` model, FAISS index, and a real FastAPI
+`TestClient` hitting `/health`, `/funds`, `/match/text` and
+`/audit/history` — to catch integration issues the stubbed unit tests
+can't (route wiring, Pydantic validation, response shape). It needs the
+real dependencies:
+
+```bash
+pip install -r requirements.txt httpx
+python -m unittest discover -s tests_integration -v
+```
+
+CI runs it as a separate `integration-smoke` job so a slow model
+download never blocks the fast unit-test feedback loop.

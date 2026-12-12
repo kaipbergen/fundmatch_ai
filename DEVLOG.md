@@ -1,5 +1,66 @@
 # Dev Log
 
+## 2026-12-12
+
+Picked up the remaining actionable backlog item from 2026-11-25 ("a CI job
+that actually installs the real dependencies and smoke-tests the pipeline
+end-to-end"), plus two small things noticed while reading through
+`requirements.txt` and `src/5_api.py` for that.
+
+What I did:
+- `requirements.txt` pulled in the full `langchain` and
+  `langchain-community` packages, but `src/matcher.py` only ever imports
+  `langchain_core.prompts` directly — `langchain-core` just rode along as
+  a transitive dependency of `langchain`. Swapped both for an explicit
+  `langchain-core` pin, and added upper bounds to every dependency (all
+  were bare `>=`), so a future major release can't silently change
+  behaviour under an unpinned install.
+- `src/text_utils.py`'s `normalize_whitespace()` docstring (from the
+  2026-12-06 entry) claims fund text "is also served verbatim via
+  `GET /funds` and used as `fund_description`/`fund_text` in match
+  responses" — but neither endpoint actually did that. `GET /funds` only
+  returned `{"name": ...}`, and `run_pipeline()` in `src/5_api.py` dropped
+  `fund_text` when building its match response dicts. Added
+  `"description"` to `/funds` and `"fund_description"` to each match in
+  `/match/text` / `/match/pdf` responses, making the documented behaviour
+  real.
+- Added `tests_integration/`, a second test suite that runs the real
+  pipeline — actual `all-MiniLM-L6-v2` + FAISS, plus a real FastAPI
+  `TestClient` — instead of the stubs `tests/` uses. It builds a real
+  index via `src/1_build_index.py` (run as a subprocess, the same code
+  path the README's Quick Start uses), then exercises
+  `FundMatcher.match` → `explain_all_matches` → `certify_matches`
+  directly, and separately drives `/health`, `/funds`, `/match/text`
+  (including the new `fund_description` field and a `top_k=0` → 422
+  check) and `/audit/history` through `TestClient`. Added a second
+  `integration-smoke` CI job that installs the real dependencies and runs
+  it, kept separate from the fast stubbed `unit-tests` job so a slow model
+  download never blocks that feedback loop.
+
+Note on verification: same broken sandbox as every prior entry — Python
+3.14 + Homebrew still can't build a working venv (`fastapi`/`pydantic`
+aren't importable here), confirmed again today. `tests_integration/` was
+only checked with `python3 -m py_compile`, never actually run — its first
+real run will be in GitHub Actions. The `requirements.txt` and
+`src/5_api.py` changes are small and low-risk (an unused-dependency
+removal, upper-bound pins, and two dict-literal additions), and the
+existing stubbed `tests/` suite (40 tests) still passes unchanged after
+both.
+
+Ideas for next time:
+- Watch the first `integration-smoke` CI run closely — it's exercising
+  real FastAPI `TestClient` + a real downloaded model for the first time
+  ever in this project, so it's the most likely place for an environment
+  surprise (e.g. `TestClient` API differences across the pinned FastAPI
+  range, or `on_event("startup")` deprecation warnings turning into
+  errors on some version).
+- `/match/pdf` doesn't have an equivalent `TestClient` smoke test yet
+  (needs a real small PDF fixture); worth adding once the text-based one
+  is confirmed green.
+- A working local Python env (pyenv-built CPython) is still the single
+  biggest unblock for this project — every entry so far has had to ship
+  ML-stack changes without ever running them locally.
+
 ## 2026-12-06
 
 Picked up two of the "ideas for next time" from 2026-11-29 that were
