@@ -46,6 +46,7 @@ FastAPI Response + SHA-256 Blockchain Certification
       "rank": 1,
       "fund_name": "Erasmus+ – Education, Training, Youth and Sport",
       "similarity_pct": "84.2%",
+      "fund_description": "Erasmus+ is the EU programme for education, training, youth and sport. ...",
       "xai": {
         "plain_summary": "Match driven by shared focus on vocational training and social inclusion.",
         "top_sentences": [
@@ -122,7 +123,7 @@ curl -X POST http://localhost:8000/match/text \
 |--------|----------|-------------|
 | `POST` | `/match/text` | Match from plain text |
 | `POST` | `/match/pdf` | Match from PDF upload |
-| `GET` | `/funds` | List all indexed EU funds |
+| `GET` | `/funds` | List all indexed EU funds, with their descriptions |
 | `GET` | `/audit/history?limit=&offset=` | Paginate certified matching sessions on the blockchain ledger (`limit` 1-500, default 50) |
 | `GET` | `/health` | Health check |
 

@@ -78,6 +78,7 @@ def run_pipeline(plan_text: str, filename: str, top_k: int = 3) -> dict:
                 "similarity_score": m["similarity_score"],
                 "similarity_pct":   m["similarity_pct"],
                 "explanation":      m["explanation"],
+                "fund_description": m["fund_text"],
                 "xai": {
                     "plain_summary": x.get("plain_summary"),
                     "top_sentences": x.get("top_sentences", [])[:3],
@@ -103,7 +104,7 @@ def health():
 def list_funds():
     with open("data/faiss_index/metadata.json", encoding="utf-8") as f:
         metadata = json.load(f)
-    return {"funds": [{"name": m["name"]} for m in metadata]}
+    return {"funds": [{"name": m["name"], "description": m["text"]} for m in metadata]}
 
 
 @app.get("/audit/history")
