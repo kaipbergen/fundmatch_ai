@@ -1,13 +1,19 @@
 # FundMatch AI – Python dependencies
 # Python 3.10+
 # pip install -r requirements.txt
+#
+# Upper bounds are deliberate: they pin to the major-version ranges this
+# project has actually been built/tested against, so a breaking upstream
+# release doesn't silently change behaviour under an unpinned `>=` install.
 
-sentence-transformers>=2.2
-faiss-cpu>=1.7
-langchain>=0.1
-langchain-community>=0.0.1
-fastapi>=0.104
-uvicorn>=0.24
-pypdf2>=3.0
-python-multipart>=0.0.6
-numpy>=1.24
+sentence-transformers>=2.2,<3.0
+faiss-cpu>=1.7,<2.0
+# src/matcher.py imports langchain_core.prompts directly; the full
+# `langchain` / `langchain-community` packages (and their much larger
+# dependency trees) aren't used anywhere in this codebase.
+langchain-core>=0.1,<0.4
+fastapi>=0.104,<1.0
+uvicorn>=0.24,<1.0
+pypdf2>=3.0,<4.0
+python-multipart>=0.0.6,<0.1
+numpy>=1.24,<3.0
