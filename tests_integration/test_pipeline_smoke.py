@@ -187,6 +187,33 @@ class ApiSmokeTest(_RealPipelineTestCase):
             )
             self.assertEqual(response.status_code, 400)
 
+    def test_match_text_rejects_oversized_plan(self):
+        import importlib
+
+        api = importlib.import_module("src.5_api")
+
+        with self._client() as client:
+            oversized = "a" * (api.MAX_PLAN_TEXT_CHARS + 1)
+            response = client.post(
+                "/match/text",
+                json={"plan_text": oversized, "top_k": 1},
+            )
+            self.assertEqual(response.status_code, 422)
+
+    def test_match_pdf_rejects_oversized_upload(self):
+        import importlib
+
+        api = importlib.import_module("src.5_api")
+
+        with self._client() as client:
+            oversized = b"x" * (api.MAX_PDF_UPLOAD_BYTES + 1)
+            response = client.post(
+                "/match/pdf",
+                files={"file": ("plan.pdf", oversized, "application/pdf")},
+            )
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("upload limit", response.json()["detail"])
+
 
 if __name__ == "__main__":
     unittest.main()

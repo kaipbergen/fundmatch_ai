@@ -57,8 +57,17 @@ async def startup():
     matcher = FundMatcher()
 
 
+# The XAI layer re-encodes the plan once per sentence per matched fund
+# (see src/xai.py's ablation loop), so an unbounded plan_text turns one
+# request into an unbounded number of model calls. 20,000 characters is
+# roughly 3,000-4,000 words -- generous for a real municipal development
+# plan summary -- while keeping a single request's work bounded.
+MAX_PLAN_TEXT_CHARS = 20_000
+MAX_PDF_UPLOAD_BYTES = 10 * 1024 * 1024  # 10MB
+
+
 class TextMatchRequest(BaseModel):
-    plan_text: str
+    plan_text: str = Field(..., max_length=MAX_PLAN_TEXT_CHARS)
     top_k: int = Field(default=3, ge=1)
     filename: str = "plan.txt"
 
@@ -130,6 +139,12 @@ async def match_pdf(file: UploadFile = File(...), top_k: int = Query(default=3, 
         raise HTTPException(400, "Only PDF files are supported")
 
     content = await file.read()
+    if len(content) > MAX_PDF_UPLOAD_BYTES:
+        raise HTTPException(
+            400,
+            f"PDF exceeds the {MAX_PDF_UPLOAD_BYTES // (1024 * 1024)}MB upload limit",
+        )
+
     import io
     try:
         reader = PyPDF2.PdfReader(io.BytesIO(content))

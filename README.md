@@ -121,8 +121,8 @@ curl -X POST http://localhost:8000/match/text \
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `POST` | `/match/text` | Match from plain text |
-| `POST` | `/match/pdf` | Match from PDF upload |
+| `POST` | `/match/text` | Match from plain text (`plan_text` capped at 20,000 characters) |
+| `POST` | `/match/pdf` | Match from PDF upload (capped at 10MB) |
 | `GET` | `/funds` | List all indexed EU funds, with their descriptions |
 | `GET` | `/audit/history?limit=&offset=` | Paginate certified matching sessions on the blockchain ledger (`limit` 1-500, default 50) |
 | `GET` | `/health` | Health check |
