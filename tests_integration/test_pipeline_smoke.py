@@ -174,6 +174,19 @@ class ApiSmokeTest(_RealPipelineTestCase):
             self.assertEqual(history["total"], 1)
             self.assertEqual(history["sessions"][0]["filename"], "plan.txt")
 
+    def test_match_pdf_rejects_corrupt_upload(self):
+        # A ".pdf"-named upload that isn't actually a well-formed PDF
+        # (corrupt file, wrong content-type, truncated upload) should be a
+        # clean 400, not a raw 500 from PyPDF2's parser.
+        with self._client() as client:
+            response = client.post(
+                "/match/pdf",
+                files={
+                    "file": ("plan.pdf", b"not actually a pdf file", "application/pdf"),
+                },
+            )
+            self.assertEqual(response.status_code, 400)
+
 
 if __name__ == "__main__":
     unittest.main()

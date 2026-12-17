@@ -126,13 +126,20 @@ def match_text(request: TextMatchRequest):
 async def match_pdf(file: UploadFile = File(...), top_k: int = Query(default=3, ge=1)):
     if not PDF_SUPPORT:
         raise HTTPException(500, "PyPDF2 not installed")
-    if not file.filename.endswith(".pdf"):
+    if not file.filename.lower().endswith(".pdf"):
         raise HTTPException(400, "Only PDF files are supported")
 
     content = await file.read()
     import io
-    reader = PyPDF2.PdfReader(io.BytesIO(content))
-    text = " ".join(page.extract_text() or "" for page in reader.pages)
+    try:
+        reader = PyPDF2.PdfReader(io.BytesIO(content))
+        text = " ".join(page.extract_text() or "" for page in reader.pages)
+    except Exception:
+        # A ".pdf"-named upload isn't guaranteed to be a well-formed PDF
+        # (corrupt file, wrong content type, truncated upload); PyPDF2
+        # raises on malformed structure, which would otherwise surface as
+        # a raw 500 instead of a client error.
+        raise HTTPException(400, "Could not read the uploaded file as a PDF")
 
     if len(text.strip()) < 50:
         raise HTTPException(400, "Could not extract text from PDF")
