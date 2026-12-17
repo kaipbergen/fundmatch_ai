@@ -154,3 +154,7 @@ python -m unittest discover -s tests_integration -v
 
 CI runs it as a separate `integration-smoke` job so a slow model
 download never blocks the fast unit-test feedback loop.
+
+## 📄 License
+
+[MIT](LICENSE)

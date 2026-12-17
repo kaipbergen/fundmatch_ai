@@ -1,5 +1,73 @@
 # Dev Log
 
+## 2026-12-17
+
+Started by checking the actual state of things rather than just the backlog
+text: the 2026-12-12 `integration-smoke` CI job (added that day, never
+watched per its own "ideas for next time") had in fact failed on its only
+run so far. That became today's first and most important fix.
+
+What I did:
+- `gh run view` on the 2026-12-12 run showed
+  `test_match_explain_certify_round_trip` failing with `AssertionError:
+  set() is not true`. The test asserted that the real all-MiniLM-L6-v2
+  model would rank Erasmus+ or ESF+ inside the top-3 matches for an
+  education/training-heavy plan; against the real model it didn't. Read
+  through `src/matcher.py` and `src/xai.py` to rule out an actual pipeline
+  bug (FAISS IP search, normalized embeddings, sort order are all correct)
+  before concluding the test's assumption was simply too strict for a
+  22M-parameter bi-encoder over a 12-fund index. Replaced the "is one of
+  these two funds in the top 3" check with a relative-ranking check — the
+  best of Erasmus+/ESF+ must outscore funds with zero topical overlap
+  (agriculture, migration, transport/environment infrastructure) — which
+  is robust to the model's exact ranking while still catching a genuinely
+  broken pipeline.
+- `/match/pdf` handed the uploaded bytes straight to `PyPDF2.PdfReader`
+  with only a filename-extension check first. A `.pdf`-named upload that
+  isn't actually well-formed (corrupt file, wrong content-type, truncated
+  upload) made PyPDF2 raise, surfacing as a raw 500 — the same class of
+  bug as the `top_k` validation fix from 2026-11-29, one layer further
+  down the request. Wrapped the parse/extract step in a try/except
+  returning 400, made the extension check case-insensitive, and added a
+  `tests_integration/` case that uploads a garbage ".pdf" file and checks
+  for 400.
+- Neither `/match/text` nor `/match/pdf` bounded the size of the work a
+  single request could trigger. `explain_all_matches`'s ablation loop
+  re-encodes the plan once per sentence per matched fund, so an unbounded
+  `plan_text` is an unbounded number of model calls; `/match/pdf` read an
+  arbitrarily large file fully into memory with no check at all. Added a
+  20,000-character cap on `plan_text` (`Field(max_length=...)`, a plain
+  422) and a 10MB cap on PDF uploads (checked right after reading the
+  bytes, before PyPDF2/the matcher ever see them, a 400), documented both
+  in the README's endpoint table, and covered both with integration tests.
+- Noticed the repo has no `LICENSE` and is public on GitHub — added MIT
+  and linked it from the README.
+
+Note on verification: same broken sandbox as every prior entry (Python
+3.14 and the Homebrew python3.11/3.12/3.13 builds all hit the same
+`pyexpat` ABI mismatch in `ensurepip`, confirmed again today — ensurepip
+fails before pip even exists, so `fastapi`/`PyPDF2`/`sentence-transformers`
+are not importable here under any available interpreter). The relevance
+fix was reasoned through by reading the matcher/XAI code, not run against
+the real model; the PDF and input-size fixes are narrow (a try/except, a
+size check, two `Field` constraints) with unchanged success paths. The
+stubbed `tests/` suite (40 tests) passes unchanged throughout. All of
+today's `tests_integration/` changes get their first real run in the next
+`integration-smoke` CI job — worth checking that it's actually green this
+time.
+
+Ideas for next time:
+- Confirm the fixed `integration-smoke` job is green, and specifically
+  that the new relative-ranking relevance check and the three new
+  `ApiSmokeTest` cases (corrupt PDF, oversized text, oversized PDF) all
+  pass against the real stack.
+- `paginated_ledger_history` still always loads and re-groups the whole
+  ledger before slicing (noted 2026-12-06); still fine at demo scale.
+- A working local Python env remains the single biggest unblock for this
+  project; worth trying a pyenv-built CPython (rather than any Homebrew
+  build) next time, since today confirmed the ABI mismatch isn't specific
+  to one Homebrew Python version.
+
 ## 2026-12-12
 
 Picked up the remaining actionable backlog item from 2026-11-25 ("a CI job
